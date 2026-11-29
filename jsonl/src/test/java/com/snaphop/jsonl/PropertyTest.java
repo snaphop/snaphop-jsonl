@@ -118,11 +118,14 @@ class PropertyTest {
 			}
 			try {
 				for (int limit : limits(r, longestString)) {
-					boolean refused = refused(() -> JsonReader.of(new Chunks(bytes, r), 16 + r.nextInt(64)).maxStringLength(limit).readValue());
+					boolean refused = refused(() -> JsonReader.of(new Chunks(bytes, r), 16 + r.nextInt(64)).maxStringLength(limit).readValue(),
+								"A string is longer than the limit of " + limit + " bytes at {location}",
+								"A name is longer than the limit of " + limit + " bytes at {location}");
 					assertEquals(longestString > limit, refused, "maxStringLength " + limit + ", longest " + longestString);
 				}
 				for (int limit : limits(r, longestNumber)) {
-					boolean refused = refused(() -> JsonReader.of(new Chunks(bytes, r), 16 + r.nextInt(64)).maxNumberLength(limit).readValue());
+					boolean refused = refused(() -> JsonReader.of(new Chunks(bytes, r), 16 + r.nextInt(64)).maxNumberLength(limit).readValue(),
+								"Number {number}... is longer than the limit of " + limit + " characters at {location}");
 					assertEquals(longestNumber > limit, refused, "maxNumberLength " + limit + ", longest " + longestNumber);
 				}
 			}
@@ -137,13 +140,20 @@ class PropertyTest {
 		return new int[] { Math.max(1, longest - 1), Math.max(1, longest), longest + 1, 1 + r.nextInt(Math.max(1, longest * 2)) };
 	}
 
-	static boolean refused(Runnable read) {
+	/// Whether reading refused, with one of the `messages` once its location and
+	/// number are replaced by `{location}` and `{number}`.
+	static boolean refused(Runnable read, String... messages) {
 		try {
 			read.run();
 			return false;
 		}
 		catch (JsonException e) {
-			assertTrue(String.valueOf(e.getMessage()).contains("is longer than the limit of"), () -> "Refused for another reason: " + e.getMessage());
+			String message = String.valueOf(e.getMessage())
+				.replaceFirst("^Number [0-9.eE+-]+\\.\\.\\. ", "Number {number}... ")
+				.replaceFirst(" at line \\d+, column \\d+ \\(offset \\d+\\)$", " at {location}");
+			if (!List.of(messages).contains(message)) {
+				assertEquals(messages[0], message, "refused for another reason");
+			}
 			return true;
 		}
 	}

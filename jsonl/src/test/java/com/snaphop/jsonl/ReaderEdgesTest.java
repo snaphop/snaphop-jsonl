@@ -13,6 +13,7 @@ import java.io.InputStream;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -70,7 +71,7 @@ class ReaderEdgesTest {
 			try (var r = JsonReader.of(ok)) {
 				path.accept(r); // within the limit
 			}
-			assertTrue(error(deep, path).startsWith("JSON nests deeper than 1000 at "), () -> error(deep, path));
+			assertEquals("JSON nests deeper than 1000 at line 1, column 1002 (offset 1001)", error(deep, path));
 		}
 		var w = JsonWriter.ofBytes();
 		for (int i = 0; i < max; i++) {
@@ -622,15 +623,23 @@ class ReaderEdgesTest {
 				assertEquals(Json.read(s), r.readValue(), s);
 			}
 		}
-		for (String s : List.of("\"abcde\"", "\"abc\u00e9\"", "\"abcé\"", "\"a\\n\\n\\u00e9\"", "\"\\n\\n\\n\\n\\n\"",
-				"\"\\ud83d\\ude00a\"", "\"abcd\\n\"")) {
+		// Where a string has no escapes, at its start; else where it passes the limit.
+		var tooLong = new LinkedHashMap<String, String>();
+		tooLong.put("\"abcde\"", "line 1, column 2 (offset 1)");
+		tooLong.put("\"abc\u00e9\"", "line 1, column 2 (offset 1)");
+		tooLong.put("\"abcé\"", "line 1, column 2 (offset 1)");
+		tooLong.put("\"a\\n\\n\\u00e9\"", "line 1, column 13 (offset 12)");
+		tooLong.put("\"\\n\\n\\n\\n\\n\"", "line 1, column 12 (offset 11)");
+		tooLong.put("\"\\ud83d\\ude00a\"", "line 1, column 15 (offset 14)");
+		tooLong.put("\"abcd\\n\"", "line 1, column 8 (offset 7)");
+		tooLong.forEach((s, at) -> {
 			var e = assertThrows(JsonException.class, () -> {
 				try (var r = JsonReader.of(s).maxStringLength(4)) {
 					r.nextString();
 				}
 			}, s);
-			assertTrue(String.valueOf(e.getMessage()).startsWith("A string is longer than the limit of 4 bytes at line 1, column "), e.getMessage());
-		}
+			assertEquals("A string is longer than the limit of 4 bytes at " + at, e.getMessage(), s);
+		});
 		assertEquals("A name is longer than the limit of 2 bytes at line 1, column 3 (offset 2)",
 				error("{\"abc\":1}", r -> Json.map(r.maxStringLength(2).readValue())));
 		assertEquals("A string is longer than the limit of 2 bytes at line 1, column 9 (offset 8)",

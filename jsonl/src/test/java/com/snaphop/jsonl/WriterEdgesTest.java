@@ -202,7 +202,7 @@ class WriterEdgesTest {
 		assertEquals(List.of("write 1", "flush", "flush"), calls);
 		w.value(2).close();
 		assertEquals(List.of("write 1", "flush", "flush", "write \n2", "flush", "close"), calls);
-		assertTrue(w.toString().startsWith("JsonWriter["));
+		assertEquals("JsonWriter[" + out + "]", w.toString());
 		assertThrows(IllegalStateException.class, w::toBytes);
 		assertThrows(IllegalStateException.class, w::size);
 		assertThrows(IllegalStateException.class, w::reset);
